@@ -1,0 +1,52 @@
+name: Build debug APK
+
+# Runs automatically on every push to main, and can also be triggered by
+# hand from the Actions tab ("Run workflow") if you just want a fresh APK
+# without pushing a change.
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # GitHub's ubuntu-latest runners ship the Android SDK (API 34+ platforms
+      # and build-tools) preinstalled, so no separate SDK-install action is
+      # needed for this project's compileSdk/targetSdk = 34. This step just
+      # makes sure ANDROID_HOME is exported and licenses are accepted, in
+      # case a future runner image changes that default.
+      - name: Confirm Android SDK / accept licenses
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      # No gradlew is checked into this repo, so we provision Gradle itself
+      # via the official action rather than relying on whatever happens to
+      # be preinstalled.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhoneBridgeCompanion-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
